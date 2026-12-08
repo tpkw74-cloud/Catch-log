@@ -82,9 +82,17 @@ textarea{min-height:70px;resize:vertical}
 @media (min-width:560px){.nowGrid{grid-template-columns:repeat(3,1fr)}}
 .nowItem{background:var(--bg);border-radius:8px;padding:8px 10px;min-width:0}
 .nowItem .nl{display:block;font-size:12px;color:var(--muted)}
-.nowItem b{font:700 18px/1.2 var(--display);display:block;overflow:hidden;text-overflow:ellipsis}
+.nowItem b{font:700 18px/1.2 var(--display);display:block;overflow:hidden;text-overflow:ellipsis;white-space:pre-line}
 .lightbox{position:fixed;inset:0;background:#000d;display:grid;place-items:center;z-index:20;padding:12px}
 .lightbox img{max-width:100%;max-height:100%;border-radius:8px}
+.plan{border-left:6px solid var(--line)}
+.plan.go{border-left-color:#2e9e5b}.plan.caution{border-left-color:#e0a21a}.plan.nogo{border-left-color:var(--warn)}
+.plan b.v{font:700 24px/1 var(--display);display:block;margin-bottom:4px}
+.plan ul{margin:6px 0 0;padding-left:18px}
+.ptab{display:grid;grid-template-columns:70px 1fr 1fr 80px;gap:6px;font-size:14px;padding:6px 0;border-top:1px solid var(--line)}
+.ptab.hd{font-size:12px;color:var(--muted);border-top:0}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:15px;color:var(--ink);font-weight:400;margin:0}
+.chk input{width:22px;height:22px;flex:none;margin:0}
 [hidden]{display:none!important}
 @media (max-width:420px){.bar{grid-template-columns:105px 1fr 60px}.stat b{font-size:21px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -108,7 +116,7 @@ textarea{min-height:70px;resize:vertical}
   </div>
   <div class="toolbar">
     <select id="f-species" aria-label="Filter by species" style="max-width:220px"><option value="">All species</option></select>
-    <button class="btn ghost small" id="goAdd">Add catch</button>
+    <button class="btn small" id="quickBtn">Quick log</button><button class="btn ghost small" id="goAdd">Add catch</button><input type="file" id="qCamera" accept="image/*" capture="environment" hidden>
   </div>
   <div id="list"></div>
 </section>
@@ -162,7 +170,13 @@ textarea{min-height:70px;resize:vertical}
       <div><label for="windDir">Wind from</label><select id="windDir"><option value="">Not recorded</option><option>N</option><option>NE</option><option>E</option><option>SE</option><option>S</option><option>SW</option><option>W</option><option>NW</option></select></div>
       <div><label for="swellM">Swell (m)</label><input id="swellM" type="number" inputmode="decimal" min="0" step="0.1"></div>
       <div><label for="seaTemp">Water temp (&deg;C)</label><input id="seaTemp" type="number" inputmode="decimal" step="0.1"></div>
-      <div class="full" style="grid-column:1/-1"><label for="notes">Notes (bait, depth, lure, gear)</label><textarea id="notes"></textarea></div>
+    </div>
+    <h2 style="margin-top:18px">How you caught it</h2>
+    <div class="grid three">
+      <div><label for="method">Method</label><select id="method"><option value="">Not recorded</option><option>Live bait</option><option>Cut bait</option><option>Soft plastic</option><option>Hard-body lure</option><option>Jig</option><option>Fly</option><option>Other</option></select></div>
+      <div><label for="bait">Bait or lure</label><input id="bait" list="baitList" placeholder="e.g. Yakka" autocapitalize="sentences"></div>
+      <div><label for="depthM">Depth (m)</label><input id="depthM" type="number" inputmode="decimal" min="0" step="1"></div>
+      <div class="full" style="grid-column:1/-1"><label for="notes">Notes (gear, anything else)</label><textarea id="notes"></textarea></div>
     </div>
     <p class="hint">Fetched values come from a weather and ocean model, not an instrument. Tide and current are open-water estimates, so the Seaway's tidal flow can differ. Overwrite any value with what you saw.</p>
     <label style="margin-top:10px">Worked out automatically</label>
@@ -174,6 +188,28 @@ textarea{min-height:70px;resize:vertical}
     </div>
     <p class="hint" id="saveStatus" role="status"></p>
   </form>
+</section>
+
+<section id="v-plan" hidden>
+  <div class="card">
+    <h2>Plan a trip</h2>
+    <div class="grid">
+      <div><label for="pDate">Day</label><input id="pDate" type="date"></div>
+      <div><label for="pSpot">Where</label><select id="pSpot"></select></div>
+      <div><label for="pStart">Leave at</label><input id="pStart" type="time" value="04:30"></div>
+      <div><label for="pEnd">Back at the bar by</label><input id="pEnd" type="time" value="13:00"></div>
+      <div><label for="pSwell">Swell limit (m)</label><input id="pSwell" type="number" inputmode="decimal" min="0" step="0.1" value="1.5"></div>
+      <div><label for="pWind">Wind limit (kn)</label><input id="pWind" type="number" inputmode="decimal" min="0" step="1" value="15"></div>
+    </div>
+    <div class="row-actions"><button class="btn" id="pGo" type="button">Check the forecast</button></div>
+    <p class="hint" id="pStatus" role="status"></p>
+  </div>
+  <div id="pOut"></div>
+  <div class="card" id="pCheckCard">
+    <h2>Before you go</h2>
+    <div id="pChecks"></div>
+    <p class="hint">This is a model forecast to help you plan, not a safety service. Check the BoM marine forecast and warnings and the bar report on the morning, and make your own call. Links: <a href="https://www.bom.gov.au/marine/" target="_blank" rel="noopener">BoM marine</a>, <a href="https://www.bom.gov.au/watl/pressure/" target="_blank" rel="noopener">pressure charts</a>, <a href="https://www.bom.gov.au/products/IDQ60901/IDQ60901.94580.shtml" target="_blank" rel="noopener">Seaway observations</a>.</p>
+  </div>
 </section>
 
 <section id="v-id" hidden>
@@ -231,12 +267,14 @@ textarea{min-height:70px;resize:vertical}
 <nav role="tablist" aria-label="Sections">
   <button role="tab" id="t-log" aria-selected="true" data-tab="log"><span class="i">&#9776;</span>Log</button>
   <button role="tab" id="t-add" aria-selected="false" data-tab="add"><span class="i">&#10010;</span>Add</button>
+  <button role="tab" id="t-plan" aria-selected="false" data-tab="plan"><span class="i">&#9788;</span>Plan</button>
   <button role="tab" id="t-id" aria-selected="false" data-tab="id"><span class="i">&#9678;</span>Fish ID</button>
   <button role="tab" id="t-pat" aria-selected="false" data-tab="pat"><span class="i">&#9643;</span>Patterns</button>
   <button role="tab" id="t-set" aria-selected="false" data-tab="set"><span class="i">&#9881;</span>Settings</button>
 </nav>
 <datalist id="speciesList"></datalist>
 <datalist id="spotList"></datalist>
+<datalist id="baitList"></datalist>
 <div id="lightbox" class="lightbox" hidden><img id="lbImg" alt="Catch photo"></div>
 
 <script src="exifr.js"></script>
@@ -565,7 +603,7 @@ function fillForm(c){
   const set=(id,v)=>{F(id).value=v==null?"":v};
   set("species",c.species);set("lengthCm",c.lengthCm);set("weightKg",c.weightKg);set("outcome",c.outcome||"Kept");
   set("caughtAt",c.caughtAt);set("spot",c.spot);set("lat",c.lat);set("lon",c.lon);
-  FETCH_FIELDS.forEach(k=>set(k,c[k]));set("tideType",c.tideType||"High");set("notes",c.notes);
+  FETCH_FIELDS.forEach(k=>set(k,c[k]));set("tideType",c.tideType||"High");set("notes",c.notes);set("method",c.method);set("bait",c.bait);set("depthM",c.depthM);
   thumbData=c.thumb||null;if(thumbData){$("#prev").src=thumbData;$("#prev").hidden=false}
   updateDerived();
 }
@@ -588,7 +626,7 @@ $("#form").addEventListener("submit",async e=>{
     baro:numOrNull("baro"),baroTrend:F("baroTrend").value,current:F("current").value,
     tideType:s2.tideType,tideTime:s2.tideTime,tideHeight:numOrNull("tideHeight"),
     windKn:numOrNull("windKn"),windDir:F("windDir").value,swellM:numOrNull("swellM"),seaTemp:numOrNull("seaTemp"),
-    notes:F("notes").value.trim(),thumb:thumbData||null,photoId:existing.photoId||null,posFromSpot:posFromSpot&&s2.lat!=null,
+    notes:F("notes").value.trim(),method:F("method").value,bait:F("bait").value.trim(),depthM:numOrNull("depthM"),thumb:thumbData||null,photoId:existing.photoId||null,posFromSpot:posFromSpot&&s2.lat!=null,
     needsConditions:!["baro","windKn","swellM","seaTemp"].some(k=>F(k).value!=="")&&s2.lat!=null&&s2.lon!=null,
     ...derive(s2)
   };
@@ -612,6 +650,8 @@ function chipsFor(c){
   if(c.windKn!=null||c.windDir)a.push("Wind "+(c.windDir||"")+" "+(c.windKn!=null?c.windKn+" kn":""));
   if(c.swellM!=null)a.push("Swell "+c.swellM+" m");
   if(c.seaTemp!=null)a.push("Water "+c.seaTemp+"°C");
+  if(c.method||c.bait)a.push([c.method,c.bait].filter(Boolean).join(": "));
+  if(c.depthM!=null)a.push(c.depthM+" m deep");
   if(c.moonPhase)a.push(c.moonPhase+(c.springNeap&&c.springNeap!=="Mid-range"?", "+c.springNeap.toLowerCase():""));
   return a;
 }
@@ -644,14 +684,15 @@ function card(c){
     :[h("button",{class:"btn small ghost",onclick:()=>{pendingDelete=c.id;render()}},"Delete")];
   const chips=chipsFor(c).map(t=>h("span",{class:"chip"},t));
   if(c.needsConditions)chips.push(h("span",{class:"chip warn"},"Conditions not fetched"));
+  if(c.species==="Unidentified")chips.push(h("span",{class:"chip warn"},"Needs species"));
   return h("article",{class:"card catch"},img,h("div",{},
     h("h3",{},c.species),h("div",{class:"meta"},[size,fmtDate(c.ts)+" · "+where].filter(Boolean).join(" · ")),
     h("div",{class:"chips"},chips),
     c.notes?h("p",{class:"hint"},c.notes):null,
-    h("div",{class:"row-actions"},h("button",{class:"btn small ghost",onclick:()=>{fillForm(c);setTab("add")}},"Edit"),(c.photoId||c.thumb)?h("button",{class:"btn small ghost",onclick:()=>savePhoto(c)},"Save photo"):null,del)));
+    h("div",{class:"row-actions"},c.species==="Unidentified"?h("button",{class:"btn small",onclick:()=>identifyCatch(c)},"Identify"):null,h("button",{class:"btn small ghost",onclick:()=>{fillForm(c);setTab("add")}},"Edit"),(c.photoId||c.thumb)?h("button",{class:"btn small ghost",onclick:()=>savePhoto(c)},"Save photo"):null,del)));
 }
 function renderStats(){
-  const sp=new Set(catches.map(c=>c.species)),big=catches.filter(c=>c.lengthCm!=null).sort((a,b)=>b.lengthCm-a.lengthCm)[0];
+  const sp=new Set(catches.map(c=>c.species).filter(n=>n!=="Unidentified")),big=catches.filter(c=>c.lengthCm!=null).sort((a,b)=>b.lengthCm-a.lengthCm)[0];
   const month=catches.filter(c=>c.ts>Date.now()-30*864e5).length,box=$("#stats");box.textContent="";
   [[catches.length,"Catches"],[sp.size,"Species"],[month,"Last 30 days"],[big?big.lengthCm+" cm":"-",big?"Longest, "+big.species:"Longest"]].forEach(([v,l])=>box.append(h("div",{class:"stat"},h("b",{},v),h("span",{},l))));
 }
@@ -660,6 +701,8 @@ function syncOptions(){
   for(const id of ["f-species","p-species"]){const el=$("#"+id),cur=el.value;el.textContent="";el.append(h("option",{value:""},"All species"),...names.map(n=>h("option",{value:n},n)));el.value=names.includes(cur)?cur:""}
   const spots=[...new Set([...SPOTS.map(s=>s.n),...catches.map(c=>c.spot).filter(Boolean)])];
   $("#spotList").textContent="";$("#spotList").append(...spots.map(s=>h("option",{value:s})));
+  const baits=[...new Set(catches.map(c=>c.bait).filter(Boolean))].sort();
+  $("#baitList").textContent="";$("#baitList").append(...baits.map(b=>h("option",{value:b})));
 }
 function renderList(){
   const f=$("#f-species").value,rows=catches.filter(c=>!f||c.species===f),list=$("#list");list.textContent="";
@@ -667,14 +710,16 @@ function renderList(){
   rows.forEach(c=>list.append(card(c)));
 }
 function renderPending(){
-  const n=catches.filter(c=>c.needsConditions).length,box=$("#pending");box.textContent="";
-  if(!n){box.hidden=true;return}
+  const n=catches.filter(c=>c.needsConditions).length,u=catches.filter(c=>c.species==="Unidentified").length,box=$("#pending");box.textContent="";
+  if(!n&&!u){box.hidden=true;return}
   box.hidden=false;
-  box.append(n+(n>1?" catches are":" catch is")+" missing conditions. ",h("button",{class:"btn small",id:"fetchAll",onclick:fetchAllPending},online()?"Fetch now":"Waiting for signal"));
+  if(n)box.append(h("div",{},n+(n>1?" catches are":" catch is")+" missing conditions. ",h("button",{class:"btn small",id:"fetchAll",onclick:()=>fetchAllPending()},online()?"Fetch now":"Waiting for signal")));
+  if(u)box.append(h("div",{style:n?"margin-top:8px":""},u+(u>1?" catches need":" catch needs")+" a species. ",h("button",{class:"btn small",onclick:identifyAll},"Identify now")));
 }
 let fetchingAll=false;
-async function fetchAllPending(){
+async function fetchAllPending(auto){
   if(fetchingAll)return;
+  if(auto&&(!online()||!catches.some(c=>c.needsConditions)))return;
   if(!online()){showNotice("No signal yet. Try again when you are back in range.");return}
   fetchingAll=true;let ok=0,fail=0;
   for(const c of catches.filter(c=>c.needsConditions)){
@@ -689,7 +734,7 @@ async function fetchAllPending(){
   fetchingAll=false;await loadAll();
   showNotice(ok+" updated"+(fail?", "+fail+" failed (try again later)":"")+".");setTimeout(hideNotice,5000);
 }
-window.addEventListener("online",()=>renderPending());
+window.addEventListener("online",()=>{renderPending();fetchAllPending(true)});
 
 /* ---------- patterns ---------- */
 function group(rows,key,order){
@@ -704,15 +749,16 @@ function barBlock(title,ents){
   return h("div",{class:"card"},h("h2",{},title),
     ents.map(([k,g])=>h("div",{class:"bar"},h("span",{class:"l",title:k},k),h("div",{class:"track"},h("div",{class:"fill",style:"width:"+Math.max(4,g.n/max*100)+"%"})),h("span",{class:"n"},g.n+(g.ln?" · "+(g.len/g.ln).toFixed(0)+"cm":"")))));
 }
+const depthBand=m=>m==null?null:m<5?"Under 5 m":m<15?"5 to 15 m":m<30?"15 to 30 m":"30 m or deeper";
 function renderPatterns(){
-  const f=$("#p-species").value,rows=catches.filter(c=>!f||c.species===f),box=$("#patterns");box.textContent="";
+  const f=$("#p-species").value,rows=catches.filter(c=>!f||c.species===f).map(c=>({...c,depthBand:depthBand(c.depthM)})),box=$("#patterns");box.textContent="";
   if(rows.length<1){box.append(h("div",{class:"empty card"},"Patterns appear once you have logged catches."));return}
   if(rows.length<10)box.append(h("div",{class:"note"},"Only "+rows.length+" catch"+(rows.length>1?"es":"")+" so far. Patterns firm up after about 10 or more. Each bar shows catches, then average length."));
   const trend=["Rising fast","Rising","Steady","Falling","Falling fast"],tide=["High (within 1h)","Falling, early","Falling, late","Low (within 1h)","Rising, early","Rising, late"],
     tod=["Dawn","Morning","Midday","Afternoon","Dusk","Night"],moon=["New moon","Waxing crescent","First quarter","Waxing gibbous","Full moon","Waning gibbous","Last quarter","Waning crescent"];
   [barBlock("Species",group(rows,"species")),barBlock("Tide stage",group(rows,"tideStage",tide)),barBlock("Pressure trend",group(rows,"baroTrend",trend)),
    barBlock("Time of day",group(rows,"timeOfDay",tod)),barBlock("Moon phase",group(rows,"moonPhase",moon)),barBlock("Tide range",group(rows,"springNeap")),
-   barBlock("Current",group(rows,"current",["Slack","Weak","Moderate","Strong"])),barBlock("Wind direction",group(rows,"windDir",["N","NE","E","SE","S","SW","W","NW"])),barBlock("Spot",group(rows,"spot"))]
+   barBlock("Current",group(rows,"current",["Slack","Weak","Moderate","Strong"])),barBlock("Wind direction",group(rows,"windDir",["N","NE","E","SE","S","SW","W","NW"])),barBlock("Spot",group(rows,"spot")),barBlock("Method",group(rows,"method")),barBlock("Bait or lure",group(rows,"bait")),barBlock("Depth",group(rows,"depthBand",["Under 5 m","5 to 15 m","15 to 30 m","30 m or deeper"]))]
    .filter(Boolean).forEach(b=>box.append(b));
 }
 function render(){renderStats();syncOptions();renderList();renderPatterns();renderPending()}
@@ -748,7 +794,7 @@ $("#exportBtn").addEventListener("click",async()=>{
   }catch(e){st.textContent="Could not create the backup."}
 });
 $("#exportCsv").addEventListener("click",async()=>{
-  const cols=["caughtAt","species","lengthCm","weightKg","outcome","spot","lat","lon","timeOfDay","tideStage","tideType","tideTime","tideHeight","baro","baroTrend","current","windKn","windDir","swellM","seaTemp","moonPhase","springNeap","notes"];
+  const cols=["caughtAt","species","lengthCm","weightKg","outcome","spot","lat","lon","timeOfDay","tideStage","tideType","tideTime","tideHeight","baro","baroTrend","current","windKn","windDir","swellM","seaTemp","moonPhase","springNeap","method","bait","depthM","notes"];
   const q=v=>v==null?"":'"'+String(v).replace(/"/g,'""')+'"';
   const csv=[cols.join(","),...catches.slice().sort((a,b)=>a.ts-b.ts).map(c=>cols.map(k=>q(c[k])).join(","))].join("\n");
   const r=await shareOrDownload("catch-log-"+ymd(new Date())+".csv",new Blob([csv],{type:"text/csv"}),"text/csv");
@@ -941,6 +987,7 @@ async function askClaude(blob,prompt,maxTokens){
   const data=await res.json(),text=(data.content||[]).map(c=>c.text||"").join(""),m=text.match(/\{[\s\S]*\}/);
   return JSON.parse(m[0]);
 }
+const idPrompt=()=>"You identify fish for an angler on the Gold Coast, Queensland, Australia. The legal size depends on the exact species, so be careful with look-alikes (for example dusky flathead versus sand, bar-tailed and northern sand flathead; snapper versus pearl perch; the bream species; the mackerels and tunas; trevallies). Treat squire and pinkies as snapper. Choose the best match from this list of keys: "+JSON.stringify(LIMIT_KEYS)+". If nothing fits, use \"Other\" and fill otherName. Reply with JSON only: {\"speciesKey\":string,\"otherName\":string or null,\"scientificName\":string,\"confidence\":\"high\" or \"medium\" or \"low\",\"alternatives\":[keys from the list that it could also be],\"features\":\"one short sentence on the visible features you used\",\"checkNext\":\"one short sentence on what to look at or photograph to confirm, or an empty string if confidence is high\"}.";
 async function handleIdPhoto(f,fromCamera){
   if(!f)return;
   idState.file=f;idState.fromCamera=fromCamera;idState.key=null;idState.ai=null;idState.fromAI=false;$("#idResult").textContent="";$("#idPick").value="";
@@ -951,8 +998,7 @@ async function handleIdPhoto(f,fromCamera){
   st.textContent="Identifying...";
   try{
     const blob=await shrink(f,1280,.85);
-    const prompt="You identify fish for an angler on the Gold Coast, Queensland, Australia. The legal size depends on the exact species, so be careful with look-alikes (for example dusky flathead versus sand, bar-tailed and northern sand flathead; snapper versus pearl perch; the bream species; the mackerels and tunas; trevallies). Treat squire and pinkies as snapper. Choose the best match from this list of keys: "+JSON.stringify(LIMIT_KEYS)+". If nothing fits, use \"Other\" and fill otherName. Reply with JSON only: {\"speciesKey\":string,\"otherName\":string or null,\"scientificName\":string,\"confidence\":\"high\" or \"medium\" or \"low\",\"alternatives\":[keys from the list that it could also be],\"features\":\"one short sentence on the visible features you used\",\"checkNext\":\"one short sentence on what to look at or photograph to confirm, or an empty string if confidence is high\"}.";
-    const r=await askClaude(blob,prompt,600);
+    const r=await askClaude(blob,idPrompt(),600);
     idState.ai=r;idState.fromAI=true;idState.key=LIMITS[r.speciesKey]?r.speciesKey:null;
     if(idState.key)$("#idPick").value=idState.key;
     st.textContent="";renderFishResult();
@@ -975,21 +1021,169 @@ async function logFromId(k){
   const len=$("#idLen").value;if(len!=="")F("lengthCm").value=len;
 }
 
+/* ---------- quick log (works without signal) and identify later ---------- */
+function getPos(ms){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude}),()=>res(null),{enableHighAccuracy:true,timeout:ms||10000,maximumAge:60000})})}
+async function quickLog(f){
+  if(!f)return;showNotice("Saving catch...");
+  let when=new Date(),lat=null,lon=null;
+  try{const x=await exifr.parse(f,["DateTimeOriginal","CreateDate"]);const w=x&&(x.DateTimeOriginal||x.CreateDate);if(w instanceof Date&&!isNaN(w))when=w}catch(e){}
+  try{const g=await exifr.gps(f);if(g&&typeof g.latitude==="number"&&typeof g.longitude==="number"){lat=+g.latitude.toFixed(5);lon=+g.longitude.toFixed(5)}}catch(e){}
+  if(lat==null){const p=await getPos(10000);if(p){lat=+p.lat.toFixed(5);lon=+p.lon.toFixed(5)}}
+  let thumb=null,big=null;
+  try{thumb=await blobToDataUrl(await shrink(f,700,.75))}catch(e){}
+  try{big=await shrink(f,1600,.82)}catch(e){}
+  const id="c"+Date.now().toString(36),ts=when.getTime(),sp=lat!=null?nearestSpot(lat,lon):null;
+  const doc={id,species:"Unidentified",lengthCm:null,weightKg:null,outcome:"",caughtAt:toLocalInput(when),ts,spot:sp?sp.n:"",lat,lon,
+    baro:null,baroTrend:"",current:"",tideType:"",tideTime:"",tideHeight:null,windKn:null,windDir:"",swellM:null,seaTemp:null,
+    notes:"",method:"",bait:"",depthM:null,thumb,photoId:big?"p"+id:null,posFromSpot:false,needsConditions:lat!=null,...derive({ts,lat,lon,tideType:"",tideTime:""})};
+  try{
+    if(big)await dbPut("photos",{id:doc.photoId,blob:big});
+    await dbPut("catches",doc);await loadAll();
+    showNotice(lat!=null?"Logged. Add the species and size when you can, and conditions fill in when you have signal.":"Logged without a position. Edit it to add where you were.");
+    setTimeout(hideNotice,6000);
+    fetchAllPending(true);
+  }catch(err){showNotice("Could not save on this phone ("+(err&&err.name||"error")+"). Storage may be full.")}
+}
+$("#quickBtn").addEventListener("click",()=>$("#qCamera").click());
+$("#qCamera").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";quickLog(f)});
+async function identifyCatch(c,quiet){
+  if(!localStorage.getItem("cl.key")){if(!quiet)showNotice("Add your Anthropic API key in Settings first.");return null}
+  if(!online()){if(!quiet)showNotice("No signal. Try again when you are back in range.");return null}
+  let blob=null;
+  if(c.photoId){try{const p=await dbGet("photos",c.photoId);if(p&&p.blob)blob=await shrink(p.blob,1280,.85)}catch(e){}}
+  if(!blob&&c.thumb){try{blob=await dataUrlToBlob(c.thumb)}catch(e){}}
+  if(!blob){if(!quiet)showNotice("There is no photo to identify.");return null}
+  if(!quiet)showNotice("Identifying...");
+  try{
+    const r=await askClaude(blob,idPrompt(),600);
+    const name=LIMITS[r.speciesKey]?logName(r.speciesKey):(r.otherName||"");
+    if(!name){if(!quiet)showNotice("No match came back. Edit the catch to enter the species.");return null}
+    await dbPut("catches",{...c,species:name});await loadAll();
+    if(!quiet){showNotice(name+" ("+(r.confidence||"unknown")+" confidence). Check it, and use the Fish ID tab for the limits.");setTimeout(hideNotice,8000)}
+    return name;
+  }catch(err){if(!quiet)showNotice(err.message==="key"?"The API key was rejected. Check it in Settings.":"Could not identify this photo.");return null}
+}
+let identifyingAll=false;
+async function identifyAll(){
+  if(identifyingAll)return;
+  if(!localStorage.getItem("cl.key")){showNotice("Add your Anthropic API key in Settings first.");return}
+  if(!online()){showNotice("No signal. Try again when you are back in range.");return}
+  identifyingAll=true;let ok=0,fail=0;
+  for(const c of catches.filter(c=>c.species==="Unidentified")){showNotice("Identifying "+(ok+fail+1)+"...");(await identifyCatch(c,true))?ok++:fail++}
+  identifyingAll=false;showNotice(ok+" identified"+(fail?", "+fail+" could not be (edit them by hand)":"")+". Check each one.");setTimeout(hideNotice,8000);
+}
+
+/* ---------- plan a trip (forecast for a chosen day, go / no-go) ---------- */
+const PLAN_SPOTS=SPOTS.map((x,i)=>({...x,bar:i===0})).concat([{n:"Offshore reef area, about 7 km east of the Seaway",lat:-27.94,lon:153.5,bar:true}]);
+const PLAN_KEY="cl.plan";
+const PLAN_CHECKS=["Logged on with Marine Rescue Southport","Lifejackets, EPIRB, flares and radio checked","Fuel, bait and ice sorted","Told someone your plan and return time","BoM marine forecast and bar report checked this morning"];
+function loadPlan(){try{return JSON.parse(localStorage.getItem(PLAN_KEY)||"null")||{}}catch(e){return {}}}
+function persistPlan(extra){
+  const old=loadPlan(),date=$("#pDate").value,p={date,spot:$("#pSpot").value,start:$("#pStart").value,end:$("#pEnd").value,swell:$("#pSwell").value,wind:$("#pWind").value,
+    checks:old.checksDate===date?(old.checks||[]):[],checksDate:date,...extra};
+  try{localStorage.setItem(PLAN_KEY,JSON.stringify(p))}catch(e){}
+}
+function renderChecks(){
+  const p=loadPlan(),date=$("#pDate").value,on=p.checksDate===date?(p.checks||[]):[],box=$("#pChecks");box.textContent="";
+  PLAN_CHECKS.forEach((t,i)=>{
+    const cb=h("input",{type:"checkbox"});cb.checked=on.includes(i);
+    cb.addEventListener("change",()=>{const q=loadPlan(),cur=q.checksDate===$("#pDate").value?(q.checks||[]):[];const next=cb.checked?[...new Set([...cur,i])]:cur.filter(x=>x!==i);persistPlan({checks:next})});
+    box.append(h("label",{class:"chk"},cb,h("span",{},t)));
+  });
+}
+function initPlan(){
+  const sel=$("#pSpot");sel.append(...PLAN_SPOTS.map((x,i)=>h("option",{value:i},x.n)));
+  const p=loadPlan(),tomorrow=ymd(new Date(Date.now()+864e5));
+  $("#pDate").value=p.date&&p.date>=ymd(new Date())?p.date:tomorrow;
+  if(p.spot!=null&&p.spot!=="")sel.value=p.spot;
+  for(const[id,k]of[["pStart","start"],["pEnd","end"],["pSwell","swell"],["pWind","wind"]])if(p[k])$("#"+id).value=p[k];
+  ["pDate","pSpot","pStart","pEnd","pSwell","pWind"].forEach(id=>$("#"+id).addEventListener("change",()=>{persistPlan();if(id==="pDate")renderChecks()}));
+  renderChecks();$("#pGo").addEventListener("click",runPlan);
+}
+async function getDay(lat,lon,date){
+  const d0=addDays(date,-1),d1=addDays(date,1),old=(Date.now()-Date.parse(date+"T12:00"))/864e5>80,la=lat.toFixed(3),lo=lon.toFixed(3);
+  const wx=(old?"https://archive-api.open-meteo.com/v1/archive":"https://api.open-meteo.com/v1/forecast")+"?latitude="+la+"&longitude="+lo+"&hourly=pressure_msl,wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&timezone=auto&start_date="+d0+"&end_date="+d1;
+  const mr="https://marine-api.open-meteo.com/v1/marine?latitude="+la+"&longitude="+lo+"&hourly=wave_height,swell_wave_height,wave_period,sea_surface_temperature,ocean_current_velocity,sea_level_height_msl&timezone=auto&start_date="+d0+"&end_date="+d1;
+  const[w,m]=await Promise.allSettled([getJSON(wx),getJSON(mr)]);
+  if(w.status==="rejected"&&m.status==="rejected")throw new Error("offline");
+  const out={p:null,ws:null,wd:null,sw:null,per:null,sst:null,cur:null,lvl:null};
+  if(w.status==="fulfilled"){out.p=series(w.value,"pressure_msl");out.ws=series(w.value,"wind_speed_10m");out.wd=series(w.value,"wind_direction_10m")}
+  if(m.status==="fulfilled"){
+    let sw=series(m.value,"swell_wave_height");if(!sw||sw.v.every(x=>x==null))sw=series(m.value,"wave_height");
+    out.sw=sw&&sw.v.some(x=>x!=null)?sw:null;out.per=series(m.value,"wave_period");out.sst=series(m.value,"sea_surface_temperature");out.cur=series(m.value,"ocean_current_velocity");
+    const l=series(m.value,"sea_level_height_msl");out.lvl=l&&l.v.some(x=>x!=null)?l:null;
+  }
+  return out;
+}
+const rng=(a,u)=>a.length?(Math.min(...a)===Math.max(...a)?Math.round(a[0]*10)/10+u:Math.round(Math.min(...a)*10)/10+" to "+Math.round(Math.max(...a)*10)/10+u):null;
+async function runPlan(){
+  const st=$("#pStatus"),out=$("#pOut"),btn=$("#pGo"),sp=PLAN_SPOTS[+$("#pSpot").value]||PLAN_SPOTS[0],date=$("#pDate").value,s0=$("#pStart").value,s1=$("#pEnd").value;
+  if(!date||!s0||!s1){st.textContent="Pick the day and both times.";return}
+  const t0=Date.parse(date+"T"+s0),t1=Date.parse(date+"T"+s1);
+  if(!(t1>t0)){st.textContent="The return time needs to be after the leave time.";return}
+  if(!online()){st.textContent="No signal. The forecast needs a connection.";return}
+  persistPlan();btn.disabled=true;st.textContent="Fetching the forecast...";out.textContent="";
+  let d;try{d=await getDay(sp.lat,sp.lon,date)}catch(e){st.textContent="Could not reach the forecast service. Try again with signal.";btn.disabled=false;return}
+  btn.disabled=false;st.textContent="";
+  const lw=parseFloat($("#pWind").value)||15,ls=parseFloat($("#pSwell").value)||1.5;
+  const hrs=[];for(let t=t0;t<=t1+1;t+=3600000)hrs.push(t);
+  const wind=hrs.map(t=>valAt(d.ws,t)).filter(v=>v!=null),swell=hrs.map(t=>valAt(d.sw,t)).filter(v=>v!=null),per=hrs.map(t=>valAt(d.per,t)).filter(v=>v!=null);
+  const maxW=wind.length?Math.max(...wind):null,maxS=swell.length?Math.max(...swell):null;
+  const reasons=[],info=[];let level=0;const bump=(l,t)=>{level=Math.max(level,l);reasons.push(t)};
+  if(maxW==null&&maxS==null){level=3}
+  else{
+    if(maxW!=null){if(maxW>lw*1.25)bump(2,"Wind up to "+Math.round(maxW)+" kn is well over your "+lw+" kn limit.");else if(maxW>lw)bump(1,"Wind up to "+Math.round(maxW)+" kn is over your "+lw+" kn limit.")}else bump(1,"No wind forecast for this position.");
+    if(maxS!=null){if(maxS>ls*1.25)bump(2,"Swell up to "+maxS.toFixed(1)+" m is well over your "+ls+" m limit.");else if(maxS>ls)bump(1,"Swell up to "+maxS.toFixed(1)+" m is over your "+ls+" m limit.")}else bump(1,"No swell forecast for this position, so check the BoM marine forecast.");
+  }
+  const dirAt=t=>{if(!d.lvl)return null;const a=valAt(d.lvl,t+18e5),b=valAt(d.lvl,t-18e5);return a==null||b==null?null:a>b?"Rising":"Falling"};
+  if(sp.bar&&maxS!=null){
+    for(const[t,lab]of[[t0,"going out"],[t1,"coming home"]]){
+      const dr=dirAt(t),sw=valAt(d.sw,t);
+      if(dr==="Falling"&&sw!=null&&sw>=1.2)bump(1,"Ebb tide "+lab+" around "+fmtT(t)+" with "+sw.toFixed(1)+" m swell: the bar can be rough. Wait for the tide to turn if you can.");
+    }
+  }
+  const p0=valAt(d.p,t0-3*36e5),p1=valAt(d.p,t1),pS=valAt(d.p,t0),chg=p0!=null&&p1!=null?p1-p0:null;
+  const trend=chg==null?null:chg<=-4?"Falling fast":chg<=-1.5?"Falling":chg>=4?"Rising fast":chg>=1.5?"Rising":"Steady";
+  if(chg!=null&&chg<=-3)bump(1,"Pressure falls "+Math.abs(chg).toFixed(1)+" hPa across the trip, so a change may be coming. Check the BoM marine forecast and radar.");
+  const sun=sunMinutes(t0,sp.lat,sp.lon),startMin=new Date(t0).getHours()*60+new Date(t0).getMinutes();
+  if(sun&&startMin<sun.rise-30)info.push("You leave before first light (about "+fmtMin(sun.rise-30)+"). Run nav lights until sunrise and cross the bar slowly.");
+  const label=["GO","CAUTION","NO-GO","NO DATA"][level],cls=["go","caution","nogo",""][level];
+  out.append(h("div",{class:"note plan "+cls},h("b",{class:"v"},label),
+    level===3?"No forecast data came back for this day and position. It may be too far ahead. Try again closer to the day.":(reasons.length?"":"Wind and swell are inside your limits for the whole trip."),
+    reasons.length?h("ul",{},reasons.map(r=>h("li",{},r))):null,info.length?h("ul",{},info.map(r=>h("li",{},r))):null));
+  const grid=h("div",{class:"nowGrid"}),add=(l,v)=>{if(v!=null&&v!=="")grid.append(h("div",{class:"nowItem"},h("span",{class:"nl"},l),h("b",{},v)))};
+  add("Wind in window",rng(wind,"")?rng(wind.map(Math.round),"")+" kn":null);
+  add("Swell in window",rng(swell,"")?rng(swell,"")+" m"+(per.length?" at "+Math.round(per.reduce((a,b)=>a+b,0)/per.length)+" s":""):null);
+  add("Pressure",pS!=null?Math.round(pS)+" hPa"+(trend?", "+trend.toLowerCase():""):null);
+  add("Water",(()=>{const v=valAt(d.sst,t0);return v!=null?r1(v)+"°C":null})());
+  add("Sunrise / sunset",sun?fmtMin(sun.rise)+" / "+fmtMin(sun.set):null);
+  add("Moon",(()=>{const m=moonInfo(t0);return m.phase+" ("+m.illum+"%), "+m.springNeap.toLowerCase()})());
+  const ex=tideExtrema(d.lvl).filter(e=>ymd(new Date(e.ms))===date);
+  add("Tide",ex.length?ex.map(e=>e.type+" "+fmtT(e.ms)+" "+e.height.toFixed(1)+" m").join("\n"):null);
+  const card=h("div",{class:"card"},h("h2",{},"Forecast"),h("p",{class:"hint",style:"margin-top:-4px"},sp.n+" · "+new Date(t0).toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"})),grid);
+  const step=t1-t0>10*36e5?3:2,rows=[];for(let t=t0;t<=t1+1;t+=step*36e5)rows.push(t);if(rows[rows.length-1]<t1-1)rows.push(t1);
+  card.append(h("div",{style:"margin-top:10px"},h("div",{class:"ptab hd"},h("span",{},"Time"),h("span",{},"Wind"),h("span",{},"Swell"),h("span",{},"Tide")),
+    rows.map(t=>{const k=valAt(d.ws,t),dr=valAt(d.wd,t),sw=valAt(d.sw,t),sp2=valAt(d.per,t);
+      return h("div",{class:"ptab"},h("span",{},fmtT(t)),h("span",{},k!=null?(dr!=null?COMPASS[Math.round(dr/45)%8]+" ":"")+Math.round(k)+" kn":"-"),h("span",{},sw!=null?sw.toFixed(1)+" m"+(sp2!=null?" "+Math.round(sp2)+" s":""):"-"),h("span",{},dirAt(t)||"-"))})));
+  card.append(h("p",{class:"hint"},"Model data, not an instrument. Tide times and heights are open-water estimates and can differ from the official tide table at the Seaway, so check it. Forecasts firm up about 2 to 3 days out."));
+  out.append(card);
+}
+
 /* ---------- tabs ---------- */
 function setTab(t){
-  for(const k of ["log","add","id","pat","set"]){$("#v-"+k).hidden=k!==t;$("#t-"+k).setAttribute("aria-selected",String(k===t))}
+  for(const k of ["log","add","plan","id","pat","set"]){$("#v-"+k).hidden=k!==t;$("#t-"+k).setAttribute("aria-selected",String(k===t))}
   window.scrollTo(0,0);
 }
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.tab==="add"&&!editingId)resetForm();setTab(b.dataset.tab)}));
 
 /* ---------- start ---------- */
 (async function init(){
-  resetForm();refreshKeyStatus();
+  resetForm();refreshKeyStatus();initPlan();
   const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone;
   $("#installCard").hidden=!!standalone;
   try{idb=await openDB()}catch(e){persistent=false;showNotice("This browser is not allowing storage, so catches will be lost when you close the app. Open it from Safari or the home screen icon.")}
   try{if(navigator.storage&&navigator.storage.persist){const p=await navigator.storage.persist();$("#persistStatus").textContent=p?"Storage is marked persistent.":"Storage is not marked persistent, so take regular backups."}}catch(e){}
-  await loadAll();startNow();
+  await loadAll();startNow();fetchAllPending(true);
   if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>

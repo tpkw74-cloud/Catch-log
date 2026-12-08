@@ -1,4 +1,4 @@
-const CACHE = "catchlog-v1";
+const CACHE = "catchlog-v2";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./exifr.js", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
