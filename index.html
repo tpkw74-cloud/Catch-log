@@ -124,7 +124,7 @@ textarea{min-height:70px;resize:vertical}
   <div class="toolbar">
     <div class="seg" role="group" aria-label="Log view"><button type="button" id="vList" aria-pressed="true">List</button><button type="button" id="vMap" aria-pressed="false">Map</button></div>
     <select id="f-species" aria-label="Filter by species" style="max-width:220px"><option value="">All species</option></select>
-    <button class="btn small" id="quickBtn">Quick log</button><button class="btn ghost small" id="goAdd">Add catch</button><input type="file" id="qCamera" accept="image/*" capture="environment" hidden>
+    <button class="btn small" id="quickBtn">Quick log</button><button class="btn small" id="dropTop">Drop pin</button><button class="btn ghost small" id="goAdd">Add catch</button><input type="file" id="qCamera" accept="image/*" capture="environment" hidden>
   </div>
   <div id="list"></div>
   <div id="mapWrap" hidden>
@@ -1267,6 +1267,7 @@ $("#dropBtn").addEventListener("click",async()=>{
   if(!p){st.textContent="Could not get your position. Allow location for this app in iPhone Settings, or use Place pin on map.";return}
   st.textContent="";openMarkForm(p);
 });
+$("#dropTop").addEventListener("click",()=>{showView("map");setTimeout(()=>$("#dropBtn").click(),120)});
 $("#tapBtn").addEventListener("click",()=>{tapMode=true;$("#mapStatus").textContent="Tap the map where you want the pin."});
 function endPick(){pickCb=null;tapMode=false;$("#pickBanner").hidden=true}
 $("#pickCancel").addEventListener("click",()=>{endPick();setTab("add")});
