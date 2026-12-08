@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
 <title>Catch Log</title>
 <style>
 :root{
@@ -85,6 +86,12 @@ textarea{min-height:70px;resize:vertical}
 .nowItem b{font:700 18px/1.2 var(--display);display:block;overflow:hidden;text-overflow:ellipsis;white-space:pre-line}
 .lightbox{position:fixed;inset:0;background:#000d;display:grid;place-items:center;z-index:20;padding:12px}
 .lightbox img{max-width:100%;max-height:100%;border-radius:8px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;color:var(--ink);border:0;padding:7px 14px;font:600 13px var(--body);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+#map{height:56vh;min-height:320px;border-radius:12px;border:1px solid var(--line);z-index:0}
+.markIcon{color:var(--ink);font-size:26px;line-height:26px;text-align:center;text-shadow:0 0 3px var(--surface),0 0 3px var(--surface),0 0 3px var(--surface)}
+.leaflet-popup-content{font:14px/1.35 var(--body);color:#0f2830}.leaflet-popup-content .btn{margin-top:6px;margin-right:4px}
 .plan{border-left:6px solid var(--line)}
 .plan.go{border-left-color:#2e9e5b}.plan.caution{border-left-color:#e0a21a}.plan.nogo{border-left-color:var(--warn)}
 .plan b.v{font:700 24px/1 var(--display);display:block;margin-bottom:4px}
@@ -115,10 +122,27 @@ textarea{min-height:70px;resize:vertical}
     <p class="hint" id="nowStatus" role="status"></p>
   </div>
   <div class="toolbar">
+    <div class="seg" role="group" aria-label="Log view"><button type="button" id="vList" aria-pressed="true">List</button><button type="button" id="vMap" aria-pressed="false">Map</button></div>
     <select id="f-species" aria-label="Filter by species" style="max-width:220px"><option value="">All species</option></select>
     <button class="btn small" id="quickBtn">Quick log</button><button class="btn ghost small" id="goAdd">Add catch</button><input type="file" id="qCamera" accept="image/*" capture="environment" hidden>
   </div>
   <div id="list"></div>
+  <div id="mapWrap" hidden>
+    <div id="pickBanner" class="note" hidden><b>Tap the map where you caught it.</b> <button type="button" class="btn small ghost" id="pickCancel">Cancel</button></div>
+    <div id="map" role="application" aria-label="Map of catches and marks"></div>
+    <div class="row-actions"><button type="button" class="btn small" id="dropBtn">Drop pin here</button><button type="button" class="btn small ghost" id="tapBtn">Place pin on map</button>
+      <label style="display:flex;align-items:center;gap:6px;margin:0;font-weight:400;color:var(--ink)"><input type="checkbox" id="seaMarks" style="width:20px;height:20px"> Sea marks</label></div>
+    <form id="markForm" class="card" hidden style="margin-top:10px">
+      <h2>Save this pin</h2>
+      <div class="grid"><div class="full"><label for="mName">Name</label><input id="mName" placeholder="e.g. 36 m reef" autocomplete="off"></div>
+        <div><label for="mDepth">Depth (m)</label><input id="mDepth" type="number" inputmode="decimal" min="0" step="1"></div>
+        <div><label for="mPos">Position</label><input id="mPos" readonly></div></div>
+      <div class="row-actions"><button class="btn" type="submit">Save pin</button><button class="btn ghost" type="button" id="mCancel">Cancel</button></div>
+    </form>
+    <p class="hint" id="mapStatus" role="status">Dots are catches and diamonds are your saved pins. The map needs signal to load, but your position and pins work without it.</p>
+    <div class="row-actions"><button type="button" class="btn small ghost" id="gpxMarks">Export pins (GPX)</button><button type="button" class="btn small ghost" id="gpxCatches">Export catches (GPX)</button></div>
+    <p class="hint" id="gpxStatus"></p>
+  </div>
 </section>
 
 <section id="v-add" hidden>
@@ -153,7 +177,7 @@ textarea{min-height:70px;resize:vertical}
       <div><label for="lat">Latitude</label><input id="lat" type="number" inputmode="decimal" step="any" placeholder="-27.94"></div>
       <div><label for="lon">Longitude</label><input id="lon" type="number" inputmode="decimal" step="any" placeholder="153.43"></div>
     </div>
-    <div class="row-actions"><button type="button" class="btn small ghost" id="useLoc">Use my current location</button><button type="button" class="btn small ghost" id="useNow">Set to now</button></div>
+    <div class="row-actions"><button type="button" class="btn small ghost" id="useLoc">Use my current location</button><button type="button" class="btn small ghost" id="pickMap">Choose on map</button><button type="button" class="btn small ghost" id="useNow">Set to now</button></div>
     <p class="hint" id="gpsStatus"></p>
 
     <h2 style="margin-top:18px">Conditions</h2>
@@ -278,6 +302,7 @@ textarea{min-height:70px;resize:vertical}
 <div id="lightbox" class="lightbox" hidden><img id="lbImg" alt="Catch photo"></div>
 
 <script src="exifr.js"></script>
+<script src="leaflet.js"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -296,14 +321,14 @@ const DEFAULT_POS={lat:-27.94,lon:153.43};
 let idb=null,persistent=true;
 function openDB(){return new Promise((res,rej)=>{
   if(!window.indexedDB)return rej(new Error("no idb"));
-  const r=indexedDB.open("catchlog",1);
-  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore("catches",{keyPath:"id"});d.createObjectStore("photos",{keyPath:"id"})};
+  const r=indexedDB.open("catchlog",2);
+  r.onupgradeneeded=()=>{const d=r.result;for(const n of ["catches","photos","marks"])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:"id"})};
   r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
 })}
 function tx(store,mode,fn){return new Promise((res,rej)=>{
   const t=idb.transaction(store,mode),r=fn(t.objectStore(store));
   t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
-const mem={catches:new Map(),photos:new Map()};
+const mem={catches:new Map(),photos:new Map(),marks:new Map()};
 const dbAll=s=>persistent?tx(s,"readonly",o=>o.getAll()):Promise.resolve([...mem[s].values()]);
 const dbPut=(s,v)=>persistent?tx(s,"readwrite",o=>o.put(v)):(mem[s].set(v.id,v),Promise.resolve());
 const dbDel=(s,k)=>persistent?tx(s,"readwrite",o=>o.delete(k)):(mem[s].delete(k),Promise.resolve());
@@ -431,7 +456,8 @@ let catches=[],editingId=null,photoFile=null,thumbData=null,condFetchedFor=null,
 const online=()=>navigator.onLine!==false;
 function showNotice(t){const n=$("#notice");n.textContent=t;n.hidden=false}
 function hideNotice(){$("#notice").hidden=true}
-async function loadAll(){catches=(await dbAll("catches")).sort((a,b)=>b.ts-a.ts);render()}
+let marks=[];
+async function loadAll(){catches=(await dbAll("catches")).sort((a,b)=>b.ts-a.ts);try{marks=(await dbAll("marks")).sort((a,b)=>b.ts-a.ts)}catch(e){marks=[]}render()}
 
 /* ---------- images ---------- */
 async function loadBitmap(file){
@@ -552,6 +578,7 @@ let posFromSpot=false;
 function spotCoords(name){
   const n=(name||"").trim().toLowerCase();if(!n)return null;
   const p=SPOTS.find(x=>x.n.toLowerCase()===n);if(p)return {lat:p.lat,lon:p.lon};
+  const mk=marks.find(x=>x.name&&x.name.toLowerCase()===n);if(mk)return {lat:mk.lat,lon:mk.lon};
   const c=catches.find(x=>x.spot&&x.spot.toLowerCase()===n&&x.lat!=null&&x.lon!=null);
   return c?{lat:c.lat,lon:c.lon}:null;
 }
@@ -699,7 +726,7 @@ function renderStats(){
 function syncOptions(){
   const names=[...new Set(catches.map(c=>c.species))].sort();
   for(const id of ["f-species","p-species"]){const el=$("#"+id),cur=el.value;el.textContent="";el.append(h("option",{value:""},"All species"),...names.map(n=>h("option",{value:n},n)));el.value=names.includes(cur)?cur:""}
-  const spots=[...new Set([...SPOTS.map(s=>s.n),...catches.map(c=>c.spot).filter(Boolean)])];
+  const spots=[...new Set([...SPOTS.map(s=>s.n),...marks.map(m=>m.name).filter(Boolean),...catches.map(c=>c.spot).filter(Boolean)])];
   $("#spotList").textContent="";$("#spotList").append(...spots.map(s=>h("option",{value:s})));
   const baits=[...new Set(catches.map(c=>c.bait).filter(Boolean))].sort();
   $("#baitList").textContent="";$("#baitList").append(...baits.map(b=>h("option",{value:b})));
@@ -761,8 +788,8 @@ function renderPatterns(){
    barBlock("Current",group(rows,"current",["Slack","Weak","Moderate","Strong"])),barBlock("Wind direction",group(rows,"windDir",["N","NE","E","SE","S","SW","W","NW"])),barBlock("Spot",group(rows,"spot")),barBlock("Method",group(rows,"method")),barBlock("Bait or lure",group(rows,"bait")),barBlock("Depth",group(rows,"depthBand",["Under 5 m","5 to 15 m","15 to 30 m","30 m or deeper"]))]
    .filter(Boolean).forEach(b=>box.append(b));
 }
-function render(){renderStats();syncOptions();renderList();renderPatterns();renderPending()}
-$("#f-species").addEventListener("change",renderList);
+function render(){renderStats();syncOptions();renderList();renderPatterns();renderPending();if(typeof mapVisible==="function"&&mapVisible())renderMap(false)}
+$("#f-species").addEventListener("change",()=>{renderList();if(mapVisible())renderMap(true)});
 $("#p-species").addEventListener("change",renderPatterns);
 
 /* ---------- settings, backup ---------- */
@@ -788,7 +815,7 @@ $("#exportBtn").addEventListener("click",async()=>{
   const st=$("#backupStatus");st.textContent="Preparing backup...";
   try{
     const photos={};for(const p of await dbAll("photos")){photos[p.id]=await blobToDataUrl(p.blob)}
-    const data=JSON.stringify({app:"catchlog",version:1,exported:new Date().toISOString(),catches,photos});
+    const data=JSON.stringify({app:"catchlog",version:1,exported:new Date().toISOString(),catches,marks,photos});
     const r=await shareOrDownload("catch-log-backup-"+ymd(new Date())+".json",new Blob([data],{type:"application/json"}),"application/json");
     st.textContent=r==="cancelled"?"Backup cancelled.":"Backup "+r+". Save it to Files or iCloud Drive.";
   }catch(e){st.textContent="Could not create the backup."}
@@ -805,6 +832,7 @@ $("#importFile").addEventListener("change",async e=>{
   try{
     const j=JSON.parse(await f.text());if(j.app!=="catchlog"||!Array.isArray(j.catches))throw new Error("format");
     for(const c of j.catches)await dbPut("catches",c);
+    for(const m of (j.marks||[]))await dbPut("marks",m);
     for(const[id,u]of Object.entries(j.photos||{}))await dbPut("photos",{id,blob:await dataUrlToBlob(u)});
     await loadAll();st.textContent="Imported "+j.catches.length+" catches.";
   }catch(err){st.textContent="That file is not a Catch Log backup."}
@@ -1169,12 +1197,108 @@ async function runPlan(){
   out.append(card);
 }
 
+/* ---------- map, pins and GPX ---------- */
+let map=null,catchLayer=null,markLayer=null,seaLayer=null,tapMode=false,pickCb=null,pendingPos=null;
+const mapVisible=()=>!!map&&!$("#mapWrap").hidden;
+const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function ensureMap(){
+  if(map)return true;
+  if(!window.L){$("#mapStatus").textContent="The map library did not load. Reload the app with signal once.";return false}
+  map=L.map("map",{zoomControl:true,attributionControl:true}).setView([DEFAULT_POS.lat,DEFAULT_POS.lon],11);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"&copy; OpenStreetMap"}).addTo(map);
+  catchLayer=L.layerGroup().addTo(map);markLayer=L.layerGroup().addTo(map);
+  map.on("click",e=>{
+    if(pickCb){const cb=pickCb;endPick();cb(e.latlng.lat,e.latlng.lng);return}
+    if(tapMode){tapMode=false;openMarkForm({lat:e.latlng.lat,lon:e.latlng.lng})}
+  });
+  return true;
+}
+function showView(v){
+  const m=v==="map";
+  $("#vList").setAttribute("aria-pressed",String(!m));$("#vMap").setAttribute("aria-pressed",String(m));
+  $("#list").hidden=m;$("#nowCard").hidden=m;$("#mapWrap").hidden=!m;
+  if(m&&ensureMap())setTimeout(()=>{map.invalidateSize();renderMap(true)},60);
+}
+$("#vList").addEventListener("click",()=>{endPick();showView("list")});
+$("#vMap").addEventListener("click",()=>showView("map"));
+function renderMap(fit){
+  if(!mapVisible())return;
+  catchLayer.clearLayers();markLayer.clearLayers();
+  const f=$("#f-species").value,pts=[],acc=cssVar("--accent")||"#0a7873";
+  catches.filter(c=>c.lat!=null&&c.lon!=null&&(!f||c.species===f)).forEach(c=>{
+    const mk=L.circleMarker([c.lat,c.lon],{radius:8,color:"#fff",weight:2,fillColor:acc,fillOpacity:.95});
+    const pop=h("div",{},h("b",{},c.species),h("div",{},[c.lengthCm!=null?c.lengthCm+" cm":null,fmtDate(c.ts)].filter(Boolean).join(" · ")),c.spot?h("div",{},c.spot):null,
+      h("button",{class:"btn small ghost",type:"button",onclick:()=>{fillForm(c);setTab("add")}},"Edit"));
+    mk.bindPopup(pop);mk.addTo(catchLayer);pts.push([c.lat,c.lon]);
+  });
+  marks.forEach(m=>{
+    const mk=L.marker([m.lat,m.lon],{icon:L.divIcon({className:"markIcon",html:"&#9670;",iconSize:[26,26],iconAnchor:[13,13]}),title:m.name||"Pin"});
+    let sure=false;
+    const del=h("button",{class:"btn small danger",type:"button"},"Delete");
+    del.addEventListener("click",async()=>{if(!sure){sure=true;del.textContent="Confirm delete";return}try{await dbDel("marks",m.id);await loadAll()}catch(e){$("#mapStatus").textContent="Could not delete this pin."}});
+    const pop=h("div",{},h("b",{},m.name||"Pin"),m.depthM!=null?h("div",{},m.depthM+" m deep"):null,h("div",{},Math.abs(m.lat).toFixed(4)+(m.lat<0?"S ":"N ")+m.lon.toFixed(4)+"E"),
+      h("button",{class:"btn small",type:"button",onclick:()=>{resetForm();setTab("add");F("lat").value=m.lat;F("lon").value=m.lon;F("spot").value=m.name||"";if(m.depthM!=null)F("depthM").value=m.depthM;posFromSpot=false;condFetchedFor=null;updateDerived()}},"Log catch here"),del);
+    mk.bindPopup(pop);mk.addTo(markLayer);pts.push([m.lat,m.lon]);
+  });
+  if(fit&&pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:14});
+}
+$("#seaMarks").addEventListener("change",e=>{
+  if(!ensureMap())return;
+  if(e.target.checked){seaLayer=seaLayer||L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{maxZoom:18,attribution:"Sea marks &copy; OpenSeaMap"});seaLayer.addTo(map)}
+  else if(seaLayer)map.removeLayer(seaLayer);
+});
+function openMarkForm(pos){
+  pendingPos={lat:+pos.lat.toFixed(5),lon:+pos.lon.toFixed(5)};
+  $("#mName").value="";$("#mDepth").value="";$("#mPos").value=Math.abs(pendingPos.lat).toFixed(4)+(pendingPos.lat<0?"S ":"N ")+pendingPos.lon.toFixed(4)+"E";
+  $("#markForm").hidden=false;$("#mName").focus();
+  if(map)map.setView([pendingPos.lat,pendingPos.lon],Math.max(map.getZoom(),14));
+}
+$("#mCancel").addEventListener("click",()=>{$("#markForm").hidden=true;pendingPos=null});
+$("#markForm").addEventListener("submit",async e=>{
+  e.preventDefault();if(!pendingPos)return;
+  const d=$("#mDepth").value,m={id:"m"+Date.now().toString(36),name:$("#mName").value.trim()||"Pin "+new Date().toLocaleDateString("en-AU",{day:"numeric",month:"short"}),
+    lat:pendingPos.lat,lon:pendingPos.lon,depthM:d===""?null:Number(d),ts:Date.now()};
+  try{await dbPut("marks",m);pendingPos=null;$("#markForm").hidden=true;await loadAll();$("#mapStatus").textContent="Saved “"+m.name+"”."}
+  catch(err){$("#mapStatus").textContent="Could not save the pin on this phone."}
+});
+$("#dropBtn").addEventListener("click",async()=>{
+  const st=$("#mapStatus");st.textContent="Getting your position...";
+  const p=await getPos(15000);
+  if(!p){st.textContent="Could not get your position. Allow location for this app in iPhone Settings, or use Place pin on map.";return}
+  st.textContent="";openMarkForm(p);
+});
+$("#tapBtn").addEventListener("click",()=>{tapMode=true;$("#mapStatus").textContent="Tap the map where you want the pin."});
+function endPick(){pickCb=null;tapMode=false;$("#pickBanner").hidden=true}
+$("#pickCancel").addEventListener("click",()=>{endPick();setTab("add")});
+$("#pickMap").addEventListener("click",()=>{
+  setTab("log");showView("map");$("#pickBanner").hidden=false;
+  pickCb=(lat,lon)=>{F("lat").value=lat.toFixed(5);F("lon").value=lon.toFixed(5);posFromSpot=false;condFetchedFor=null;autoSpot();updateDerived();setTab("add")};
+  const a=numOrNull("lat"),b=numOrNull("lon");
+  if(map&&a!=null&&b!=null)setTimeout(()=>map.setView([a,b],14),80);
+});
+const xe=t=>String(t).replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&apos;"}[c]));
+function gpxFile(pts){
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Catch Log" xmlns="http://www.topografix.com/GPX/1/1">\n'+
+    pts.map(p=>'<wpt lat="'+p.lat+'" lon="'+p.lon+'"><time>'+new Date(p.ts).toISOString()+'</time><name>'+xe(p.name.slice(0,30))+'</name>'+(p.desc?'<desc>'+xe(p.desc)+'</desc>':'')+'</wpt>').join("\n")+"\n</gpx>\n";
+}
+async function exportGpx(kind){
+  const st=$("#gpxStatus");
+  const pts=kind==="marks"
+    ?marks.map(m=>({lat:m.lat,lon:m.lon,ts:m.ts,name:m.name||"Pin",desc:m.depthM!=null?m.depthM+" m deep":""}))
+    :catches.filter(c=>c.lat!=null&&c.lon!=null).map(c=>({lat:c.lat,lon:c.lon,ts:c.ts,name:c.species+(c.lengthCm!=null?" "+c.lengthCm+"cm":""),desc:[c.spot,c.method,c.bait,c.depthM!=null?c.depthM+" m deep":null].filter(Boolean).join(", ")}));
+  if(!pts.length){st.textContent=kind==="marks"?"No pins saved yet.":"No catches with a position yet.";return}
+  const r=await shareOrDownload("catch-log-"+kind+"-"+ymd(new Date())+".gpx",new Blob([gpxFile(pts)],{type:"application/gpx+xml"}),"application/gpx+xml");
+  st.textContent=r==="cancelled"?"Export cancelled.":pts.length+" waypoint"+(pts.length>1?"s":"")+" "+(r==="shared"?"sent to the share sheet. Save to Files, then copy to your plotter's card.":"downloaded.")+" Check how your plotter imports GPX.";
+}
+$("#gpxMarks").addEventListener("click",()=>exportGpx("marks"));
+$("#gpxCatches").addEventListener("click",()=>exportGpx("catches"));
+
 /* ---------- tabs ---------- */
 function setTab(t){
   for(const k of ["log","add","plan","id","pat","set"]){$("#v-"+k).hidden=k!==t;$("#t-"+k).setAttribute("aria-selected",String(k===t))}
   window.scrollTo(0,0);
 }
-document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.tab==="add"&&!editingId)resetForm();setTab(b.dataset.tab)}));
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{endPick();if(b.dataset.tab==="add"&&!editingId)resetForm();setTab(b.dataset.tab)}));
 
 /* ---------- start ---------- */
 (async function init(){
